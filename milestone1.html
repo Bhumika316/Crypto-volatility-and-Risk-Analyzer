@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Milestone 1 – Data Acquisition</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  :root{
+    --bg:#061226; --panel:#0b2133; --accent:#4dc9ff; 
+    --text:#e9f8ff; --muted:#9fdcff;
+  }
+
+  body{
+    margin:0;
+    font-family:Inter,Arial;
+    background:var(--bg);
+    color:var(--text);
+    padding:28px;
+  }
+
+  .container{
+    display:flex;
+    gap:28px;
+    max-width:1200px;
+    margin:auto;
+  }
+
+  .left{width:40%;}
+  .right{flex:1;}
+
+  h1{font-size:30px;color:var(--accent);margin-bottom:12px;}
+
+  .card{
+    background:rgba(255,255,255,0.03);
+    padding:20px;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,0.05);
+  }
+
+  .req-title{color:var(--accent);font-size:18px;margin-bottom:12px;}
+
+  ul{list-style:none;padding:0;margin:0;}
+  ul li{padding:8px 0;border-bottom:1px dashed rgba(255,255,255,0.08);}
+
+  /* FETCHER CARD */
+  .dash-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:14px;
+  }
+
+  .refresh-btn{
+    background:var(--accent);
+    color:#001220;
+    padding:8px 14px;
+    border:none;
+    border-radius:8px;
+    font-weight:bold;
+    cursor:pointer;
+  }
+
+  table{
+    width:100%;
+    margin-top:8px;
+    border-collapse:collapse;
+  }
+
+  th,td{
+    padding:10px;
+    border-bottom:1px solid rgba(255,255,255,0.05);
+  }
+
+  .coin-row{
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+
+  .logo img{
+    width:28px;
+    height:28px;
+  }
+
+  .change-pos{color:#8effa0;}
+  .change-neg{color:#ff7f92;}
+
+  /* FULL WIDTH CHART PLACEMENT */
+  .chart-box{
+    margin-top:20px;
+    width:100%;
+    height:260px;
+  }
+
+  #multiChart{
+    width:100% !important;
+    height:260px !important;
+  }
+
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <!-- LEFT PANEL -->
+  <div class="left">
+    <h1>Milestone 1: Data Acquisition</h1>
+    <div class="card">
+      <div class="req-title">Requirements</div>
+      <ul>
+        <li>Environment Setup (Python + Libraries)</li>
+        <li>API Integration using Binance</li>
+        <li>CSV / Parquet Storage (optional)</li>
+        <li>Missing Value Handling</li>
+      </ul>
+
+      <div style="height:16px;"></div>
+
+      <div class="req-title">Outputs</div>
+      <ul>
+        <li>Live price data for BTC, ETH, SOL, ADA, DOGE</li>
+        <li>Verified API + 7-Day consistency</li>
+        <li>7-Day Multi-Coin Price Trend Chart</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL (DATA FETCHER + CHART) -->
+  <div class="right">
+    <div class="card">
+
+      <!-- HEADER -->
+      <div class="dash-head">
+        <div>
+          <strong style="font-size:20px;">Crypto Data Fetcher</strong>
+          <span style="color:var(--muted);margin-left:8px;">Live</span>
+        </div>
+        <button class="refresh-btn" onclick="loadAll()">Refresh</button>
+      </div>
+
+      <!-- TABLE -->
+      <table>
+        <thead>
+          <tr>
+            <th>Crypto</th>
+            <th>Price (USD)</th>
+            <th>24h Change</th>
+            <th>Volume</th>
+          </tr>
+        </thead>
+        <tbody id="cryptoTable"></tbody>
+      </table>
+
+      <div style="margin-top:10px;color:var(--muted)">Last updated: <span id="updateTime">—</span></div>
+
+      <!-- FULL-WIDTH CHART UNDER DATA FETCHER -->
+      <div class="chart-box">
+        <canvas id="multiChart"></canvas>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script>
+const LOGOS = {
+  bitcoin:"https://s3.us-east-2.amazonaws.com/nomics-api/static/images/currencies/btc.svg",
+  ethereum:"https://s3.us-east-2.amazonaws.com/nomics-api/static/images/currencies/eth.svg",
+  solana:"https://cryptologos.cc/logos/solana-sol-logo.svg?v=022",
+  cardano:"https://cryptologos.cc/logos/cardano-ada-logo.svg?v=022",
+  dogecoin:"https://cryptologos.cc/logos/dogecoin-doge-logo.svg?v=022"
+};
+
+let multiChart;
+
+// LOAD TABLE + CHART
+async function loadAll(){
+  try{
+    const r = await fetch("/api/crypto");
+    const data = await r.json();
+    renderTable(data);
+    document.getElementById("updateTime").innerText = new Date().toLocaleTimeString();
+
+    await loadChart(); // CHART INSIDE SAME CARD
+
+  } catch(e){
+    console.error(e);
+    document.getElementById("cryptoTable").innerHTML =
+      `<tr><td colspan="4" style="color:#ff7f92">API Error</td></tr>`;
+  }
+}
+
+function renderTable(data){
+  const tb = document.getElementById("cryptoTable");
+  tb.innerHTML = "";
+
+  data.forEach(c=>{
+    const cls = c.price_change_percentage_24h >= 0 ? "change-pos" : "change-neg";
+
+    tb.innerHTML += `
+      <tr>
+        <td>
+          <div class="coin-row">
+            <div class="logo"><img src="${LOGOS[c.name]}" /></div>
+            <strong>${c.name.toUpperCase()}</strong>
+          </div>
+        </td>
+        <td>$${Number(c.current_price).toLocaleString()}</td>
+        <td class="${cls}">${c.price_change_percentage_24h}%</td>
+        <td>$${Number(c.total_volume).toLocaleString()}</td>
+      </tr>
+    `;
+  });
+}
+
+// LOAD FULL-WIDTH MULTI-COIN 7-DAY CHART
+async function loadChart(){
+  const coins = ["bitcoin","ethereum","solana","cardano","dogecoin"];
+  const datasets = [];
+  let labels = [];
+
+  for(let coin of coins){
+    const r = await fetch(`/api/history?coin=${coin}&days=7`);
+    const arr = await r.json();
+    const prices = arr.map(p=>p[1]);
+    labels = arr.map(p=>new Date(p[0]).toLocaleDateString());
+
+    datasets.push({
+      label: coin.toUpperCase(),
+      data: prices,
+      borderWidth:2,
+      fill:false
+    });
+  }
+
+  const ctx = document.getElementById("multiChart").getContext("2d");
+
+  if(multiChart) multiChart.destroy();
+
+  multiChart = new Chart(ctx,{
+    type:"line",
+    data:{ labels, datasets },
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      plugins:{legend:{position:"top"}}
+    }
+  });
+}
+
+loadAll();
+</script>
+
+</body>
+</html>
